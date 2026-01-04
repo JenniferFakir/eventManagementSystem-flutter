@@ -4,7 +4,7 @@ import '../models/user.dart';
 import '../models/event.dart';
 
 class ApiService {
-  static const String baseUrl = "http://10.0.2.2:5000"; // Change to your backend URL
+  static const String baseUrl = "http://10.0.2.2:5000"; 
 
   // USERS
   static Future<List<User>> getUsers() async {
