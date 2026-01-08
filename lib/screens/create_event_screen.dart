@@ -1,4 +1,6 @@
 import 'package:event_management_system/models/event.dart';
+import 'package:event_management_system/models/user.dart';
+import 'package:event_management_system/services/api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/event_provider.dart';
@@ -14,16 +16,23 @@ class CreateEventScreen extends StatefulWidget {
 
 class _CreateEventScreenState extends State<CreateEventScreen> {
   final _formKey = GlobalKey<FormState>();
+
   String? title;
   String? type;
   int? maxAttendees;
   DateTime? date;
   bool isOnline = false;
+
   String? organizerId;
+  List<User> users = [];
+  User? selectedUser;
+  bool loadingUsers = true;
 
   @override
   void initState() {
     super.initState();
+    loadUsers();
+
     if (widget.event != null) {
       final e = widget.event!;
       title = e.title;
@@ -33,6 +42,19 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       isOnline = e.isOnline;
       organizerId = e.organizerId;
     }
+  }
+
+  void loadUsers() async {
+    users = await ApiService.getUsers();
+
+    if (organizerId != null && users.isNotEmpty) {
+      selectedUser = users.firstWhere(
+        (u) => u.id == organizerId,
+        orElse: () => users.first,
+      );
+    }
+
+    setState(() => loadingUsers = false);
   }
 
   @override
@@ -61,6 +83,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 onSaved: (v) => title = v,
               ),
               const SizedBox(height: 16),
+
               _buildDropdown(
                 label: 'Type',
                 items: ['conference', 'workshop', 'meetup'],
@@ -69,22 +92,87 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 validator: (v) => v == null ? 'Select type' : null,
               ),
               const SizedBox(height: 16),
+
               _buildTextField(
                 label: 'Max Attendees',
                 initialValue: maxAttendees?.toString(),
                 keyboardType: TextInputType.number,
-                validator: (v) =>
-                    v == null || int.tryParse(v) == null ? 'Invalid number' : null,
+                validator: (v) => v == null || int.tryParse(v) == null
+                    ? 'Invalid number'
+                    : null,
                 onSaved: (v) => maxAttendees = int.parse(v!),
               ),
               const SizedBox(height: 16),
-              _buildTextField(
-                label: 'Organizer ID',
-                initialValue: organizerId,
-                validator: (v) => v == null || v.isEmpty ? 'Required' : null,
-                onSaved: (v) => organizerId = v,
-              ),
+
+              // ORGANIZER DROPDOWN
+              loadingUsers
+                  ? const Center(child: CircularProgressIndicator())
+                  : DropdownButtonFormField<User>(
+                      value: selectedUser,
+                      isExpanded: true,
+                      validator: (v) => v == null ? 'Select organizer' : null,
+                      decoration: InputDecoration(
+                        labelText: 'Organizer',
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 16,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+
+                      // 👇 What is shown WHEN SELECTED
+                      selectedItemBuilder: (context) {
+                        return users.map((user) {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${user.name} — ${user.email}',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                          );
+                        }).toList();
+                      },
+
+                      // 👇 What is shown in the DROPDOWN LIST
+                      items: users.map((user) {
+                        return DropdownMenuItem<User>(
+                          value: user,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                user.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                user.email,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (user) {
+                        setState(() {
+                          selectedUser = user;
+                          organizerId = user!.id;
+                        });
+                      },
+                    ),
               const SizedBox(height: 16),
+
               Card(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -97,6 +185,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+
               Card(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -123,6 +212,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 ),
               ),
               const SizedBox(height: 30),
+
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -140,8 +230,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       };
 
                       if (isEdit) {
-                        final updatedEvent =
-                            await eventProvider.updateEvent(widget.event!.id, data);
+                        final updatedEvent = await eventProvider.updateEvent(
+                          widget.event!.id,
+                          data,
+                        );
 
                         if (!mounted) return;
                         Navigator.of(context).pop(updatedEvent);
@@ -154,7 +246,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     }
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Color.fromARGB(255, 106, 117, 245),
+                    backgroundColor: const Color.fromARGB(255, 106, 117, 245),
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -163,10 +255,13 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                   ),
                   child: Text(
                     isEdit ? 'Update Event' : 'Create Event',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              )
+              ),
             ],
           ),
         ),
@@ -190,7 +285,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         labelText: label,
         filled: true,
         fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 16,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
@@ -208,14 +306,19 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   }) {
     return DropdownButtonFormField<String>(
       value: value,
-      items: items.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+      items: items
+          .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+          .toList(),
       onChanged: onChanged,
       validator: validator,
       decoration: InputDecoration(
         labelText: label,
         filled: true,
         fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
